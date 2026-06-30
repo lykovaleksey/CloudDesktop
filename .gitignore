@@ -1,0 +1,12 @@
+# Транскрипты build.ps1 (могут содержать пути / имена машин)
+logs/
+
+# Промежуточные QCOW2 и временные ISO — никогда в git (большие, EULA)
+*.qcow2
+*.qcow2.manifest.json
+*.iso
+*.wim
+*.esd
+
+# Скачанные fallback-ресурсы для customize-скриптов
+resources/
