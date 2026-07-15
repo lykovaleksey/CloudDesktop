@@ -254,7 +254,7 @@ exit 0
     # =========================================================================
     # 6. reg load HKLM\SYSTEM → register cloudbase-init service + clear sysprep state
     # =========================================================================
-    Write-Step "6/8 Offline registry: register cloudbase-init service"
+    Write-Step "6/8 Offline registry: cloudbase-init service + sysprep markers + RDP + Netlogon"
     $sysHive = "$winDrive\Windows\System32\config\SYSTEM"
     & reg load HKLM\OfflineSYSTEM "`"$sysHive`""
     if ($LASTEXITCODE -ne 0) { throw "reg load SYSTEM failed" }
