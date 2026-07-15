@@ -91,6 +91,7 @@ cd C:\path\to\CloudDesktop
 - Пишет `cloudbase-init.conf` с NetworkConfigPlugin + остальными
 - Регистрирует службу cloudbase-init через offline-registry (с ImagePath на `python.exe -m cloudbaseinit.shell` — без зависимости от launcher.exe со встроенным shebang)
 - LocalScript `0_vdi-post-cbinit.ps1`: при первом boot включает RDP, добавляет Admin в группы через well-known SID, отключает built-in `Администратор` (RID 500)
+- Netlogon `DisablePasswordChange=1` — отключает 30-дневную ротацию пароля машинной учётки AD, чтобы доменный траст не ломался при откатах снапшотов / пересоздании из образа
 - Default user hive + .DEFAULT hive: обои + раскладка EN-US/RU + GPO
 - Sysprep markers (ImageState=COMPLETE)
 - Дисмаунт + qemu-img convert -c обратно в QCOW2
