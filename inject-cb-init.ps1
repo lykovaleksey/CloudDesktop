@@ -254,7 +254,7 @@ exit 0
     # =========================================================================
     # 6. reg load HKLM\SYSTEM → register cloudbase-init service + clear sysprep state
     # =========================================================================
-    Write-Step "6/8 Offline registry: register cloudbase-init service"
+    Write-Step "6/8 Offline registry: cloudbase-init service + sysprep markers + RDP + Netlogon"
     $sysHive = "$winDrive\Windows\System32\config\SYSTEM"
     & reg load HKLM\OfflineSYSTEM "`"$sysHive`""
     if ($LASTEXITCODE -ne 0) { throw "reg load SYSTEM failed" }
@@ -308,6 +308,17 @@ exit 0
             $termSvcKey.Close()
         }
         Write-Info "RDP enabled in offline registry (fDenyTSConnections=0, TermService Start=Auto)"
+
+        # Отключаем ротацию пароля машинной учётки AD (по умолчанию Windows меняет его
+        # каждые 30 дней). Для VDI ротация ломает доменный траст при откате к снапшоту /
+        # пересоздании из образа: локальный секрет расходится с AD и вход падает с
+        # "Не удалось установить доверительные отношения между этой рабочей станцией
+        # и основным доменом". Для не-доменных машин значение безвредно — Netlogon
+        # читает его только у членов домена.
+        $nlKey = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('OfflineSYSTEM\ControlSet001\Services\Netlogon\Parameters')
+        $nlKey.SetValue('DisablePasswordChange', 1, [Microsoft.Win32.RegistryValueKind]::DWord)
+        $nlKey.Close()
+        Write-Info "Netlogon DisablePasswordChange=1 (машинный пароль AD не ротируется — траст переживает откаты)"
     }
     finally {
         Invoke-RegUnloadWithRetry 'HKLM\OfflineSYSTEM'
