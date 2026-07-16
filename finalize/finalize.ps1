@@ -1,8 +1,16 @@
 ﻿<#
 .SYNOPSIS
-    Двухэтапная финализация Win11 Pro QCOW2 в OpenStack (проект задаётся параметром -Cloud).
+    [DEPRECATED] Двухэтапная финализация Win11 Pro QCOW2 в OpenStack (проект задаётся параметром -Cloud).
 
 .DESCRIPTION
+    ⚠️ УСТАРЕЛО. Это первая итерация финализации; актуальный конвейер —
+    publish-image.ps1 (offline-инъекция через inject-cb-init.ps1, см. README).
+    Ручной шаг этого пути опирается на in-vm-setup.ps1, которого в репозитории
+    НЕТ — путь неработоспособен без него. Кроме того, образы этого пути не
+    получают offline-фиксы inject-cb-init.ps1 (Netlogon DisablePasswordChange,
+    регистрация службы CB-Init, sysprep-маркеры, RDP и т.д.). Скрипт оставлен
+    как референс OpenStack-оркестрации (Upload/Launch/Snapshot/Share).
+
     Оркестратор финализации образа после build.ps1. Запускается на машине с
     openstack CLI и авторизацией в OpenStack (через clouds.yaml
     или openrc.sh). Фазы — отдельные запуски, можно прерывать/повторять.
@@ -310,6 +318,8 @@ function Invoke-PhaseShare {
 # =============================================================================
 try {
     Write-Step "finalize.ps1"
+    Write-Host "[WARN] DEPRECATED: этот путь финализации устарел — используйте publish-image.ps1." -ForegroundColor Yellow
+    Write-Host "[WARN] Ручной шаг требует in-vm-setup.ps1, которого нет в репозитории, и образ не получит фиксы inject-cb-init.ps1 (Netlogon и др.)." -ForegroundColor Yellow
     Write-Info "QCOW2: $Qcow2Path"
     Write-Info "Phase: $Phase"
 

@@ -170,8 +170,10 @@ CloudDesktop/
 ├── customize/
 │   └── RunBeforeSysprep.ps1                 ← хук windows-imaging-tools (PS7/.NET8/RSAT)
 └── finalize/
-    └── finalize.ps1                         ← OpenStack оркестратор (Phase Upload/Share)
+    └── finalize.ps1                         ← [DEPRECATED] OpenStack оркестратор первой итерации
 ```
+
+> **finalize/ устарел.** Двухэтапный путь (interim VM + ручной in-vm-setup.ps1 + sysprep) — первая итерация; `in-vm-setup.ps1` в репозитории отсутствует, и образы этого пути не получают offline-фиксы `inject-cb-init.ps1` (Netlogon `DisablePasswordChange`, служба CB-Init, RDP и т.д.). Актуальный конвейер — `publish-image.ps1`. finalize.ps1 оставлен как референс OpenStack-оркестрации.
 
 ## Troubleshooting
 
