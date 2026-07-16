@@ -105,6 +105,12 @@ os_admin_user=Admin
 hw_qemu_guest_agent=True
 os_require_quiesce=yes
 store=s3
+hw_video_model=none         ← без эмулируемой VGA (изображение отдаёт протокол/vGPU); VNC-консоль в UI работать не будет
+```
+
+Уже опубликованным образам свойство проставляется вручную:
+```bash
+openstack image set --property hw_video_model=none <image_id>
 ```
 
 ⏰ Fernet-токен живёт ~1 час, пайплайн ~60 мин — запускай со свежим токеном.
