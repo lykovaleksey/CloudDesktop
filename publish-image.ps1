@@ -107,6 +107,10 @@ try {
         '--property', 'hw_qemu_guest_agent=True'
         '--property', 'os_require_quiesce=yes'
         '--property', 'store=s3'
+        # Без эмулируемого видеоадаптера: картинку рабочего стола отдаёт
+        # протокол/vGPU, эмулируемая VGA не нужна. Побочный эффект: графическая
+        # консоль (VNC) в UI облака для таких VM работать не будет.
+        '--property', 'hw_video_model=none'
         '--private'
         $FinalImageName
     )
