@@ -167,13 +167,11 @@ CloudDesktop/
 ├── build.ps1                                ← Hyper-V сборка через windows-imaging-tools
 ├── publish-image.ps1                        ← wrapper inject + upload (публикация образа)
 ├── inject-cb-init.ps1                       ← offline-патч QCOW2 (CB-Init, RDP, сеть, обои)
-├── customize/
-│   └── RunBeforeSysprep.ps1                 ← хук windows-imaging-tools (PS7/.NET8/RSAT)
-└── finalize/
-    └── finalize.ps1                         ← [DEPRECATED] OpenStack оркестратор первой итерации
+└── customize/
+    └── RunBeforeSysprep.ps1                 ← хук windows-imaging-tools (PS7/.NET8/RSAT)
 ```
 
-> **finalize/ устарел.** Двухэтапный путь (interim VM + ручной in-vm-setup.ps1 + sysprep) — первая итерация; `in-vm-setup.ps1` в репозитории отсутствует, и образы этого пути не получают offline-фиксы `inject-cb-init.ps1` (Netlogon `DisablePasswordChange`, служба CB-Init, RDP и т.д.). Актуальный конвейер — `publish-image.ps1`. finalize.ps1 оставлен как референс OpenStack-оркестрации.
+> Ранее в репо был `finalize/finalize.ps1` — двухэтапный путь финализации первой итерации (interim VM + ручной in-vm-setup.ps1 + sysprep). Удалён: `in-vm-setup.ps1` так и не попал в репозиторий, а образы этого пути не получали offline-фиксы `inject-cb-init.ps1`. Если понадобится референс OpenStack-оркестрации (Upload/Launch/Snapshot/Share) — файл остался в git-истории.
 
 ## Troubleshooting
 
