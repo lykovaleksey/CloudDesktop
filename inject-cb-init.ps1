@@ -319,6 +319,17 @@ exit 0
         $nlKey.SetValue('DisablePasswordChange', 1, [Microsoft.Win32.RegistryValueKind]::DWord)
         $nlKey.Close()
         Write-Info "Netlogon DisablePasswordChange=1 (машинный пароль AD не ротируется — траст переживает откаты)"
+
+        # Восстанавливаем файл подкачки. build.ps1 собирает с disable_swap=True
+        # (windows-imaging-tools отключает своп на время сборки, PagingFiles
+        # очищается), а команду восстановления кладёт в unattend.xml sysprep'а
+        # (specialize pass). У нас sysprep на 24H2 падает (JScript-баг), specialize
+        # не выполняется — без этой записи образ уезжает с нулевым pagefile.
+        # "?:\pagefile.sys" = system-managed (то же значение, что писал бы specialize).
+        $mmKey = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('OfflineSYSTEM\ControlSet001\Control\Session Manager\Memory Management')
+        $mmKey.SetValue('PagingFiles', [string[]]@('?:\pagefile.sys'), [Microsoft.Win32.RegistryValueKind]::MultiString)
+        $mmKey.Close()
+        Write-Info "PagingFiles = ?:\pagefile.sys (system-managed pagefile восстановлен после disable_swap)"
     }
     finally {
         Invoke-RegUnloadWithRetry 'HKLM\OfflineSYSTEM'
