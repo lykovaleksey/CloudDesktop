@@ -92,6 +92,7 @@ cd C:\path\to\CloudDesktop
 - Регистрирует службу cloudbase-init через offline-registry (с ImagePath на `python.exe -m cloudbaseinit.shell` — без зависимости от launcher.exe со встроенным shebang)
 - LocalScript `0_vdi-post-cbinit.ps1`: при первом boot включает RDP, добавляет Admin в группы через well-known SID, отключает built-in `Администратор` (RID 500)
 - Netlogon `DisablePasswordChange=1` — отключает 30-дневную ротацию пароля машинной учётки AD, чтобы доменный траст не ломался при откатах снапшотов / пересоздании из образа. Действует после ввода машины в домен (join делает клиент). ⚠️ Доменный GPO «Domain member: Disable machine account password changes» в состоянии *Disabled* перезатрёт ключ после join — клиенту стоит явно закрепить его *Enabled* на OU с VDI-машинами. Трейдофф: пароль машинной учётки перестаёт ротироваться; компенсируется пересозданием VDI из образа, вручную сменить — `Reset-ComputerMachinePassword`
+- Восстановление файла подкачки: `PagingFiles = ?:\pagefile.sys` (system-managed). Сборка идёт с `disable_swap=True`, а штатное восстановление windows-imaging-tools живёт в specialize-pass sysprep'а, который на 24H2 не выполняется — без этой записи образ уезжает с нулевым pagefile
 - Default user hive + .DEFAULT hive: обои + раскладка EN-US/RU + GPO
 - Sysprep markers (ImageState=COMPLETE)
 - Дисмаунт + qemu-img convert -c обратно в QCOW2
