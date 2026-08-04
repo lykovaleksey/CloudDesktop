@@ -34,7 +34,7 @@
 
 .PARAMETER CustomWallpaperPath
     Опционально — путь к JPG для wallpaper (положится в Windows\Web\Wallpaper\
-    + GPO в реестре).
+    + пропишется в Default-профиль; policy-ключи не используются).
 
 .NOTES
     Требует admin (Mount-DiskImage + reg load).
@@ -336,9 +336,9 @@ exit 0
     }
 
     # =========================================================================
-    # 7. reg load HKLM\SOFTWARE → clear ImageState + GPO wallpaper
+    # 7. reg load HKLM\SOFTWARE → clear ImageState (+ чистка старых policy-обоев)
     # =========================================================================
-    Write-Step "7/8 Offline registry: clear sysprep ImageState + GPO wallpaper"
+    Write-Step "7/8 Offline registry: clear sysprep ImageState (+ чистка старых policy-обоев)"
     $swHive = "$winDrive\Windows\System32\config\SOFTWARE"
     & reg load HKLM\OfflineSOFTWARE "`"$swHive`""
     if ($LASTEXITCODE -ne 0) { throw "reg load SOFTWARE failed" }
@@ -348,12 +348,23 @@ exit 0
         $stateKey.Close()
         Write-Info "ImageState = IMAGE_STATE_COMPLETE"
 
+        # Policy-обои (Policies\System\Wallpaper) НЕ ставим — осознанно.
+        # Windows рендерит policy-обои один раз на логон и не перерисовывает при
+        # смене разрешения; в VDI протокол ресайзит сессию под окно клиента уже
+        # после логона → обои оставались под старое разрешение (чёрные полосы по
+        # бокам). Обои задаются только через Default-профиль (шаг 7b) — обычный
+        # per-user конвейер перерисовывает их на каждый WM_DISPLAYCHANGE.
+        # Побочный эффект: пользователь может сменить обои (для VDI приемлемо).
         if ($CustomWallpaperPath -and (Test-Path $CustomWallpaperPath)) {
-            $polKey = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('OfflineSOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System')
-            $polKey.SetValue('Wallpaper', 'C:\Windows\Web\Wallpaper\vdi-default.jpg', [Microsoft.Win32.RegistryValueKind]::String)
-            $polKey.SetValue('WallpaperStyle', '2', [Microsoft.Win32.RegistryValueKind]::String)
-            $polKey.Close()
-            Write-Info "Wallpaper GPO set"
+            # Подчистить policy-значения, если остались от старых версий скрипта
+            $polKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('OfflineSOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System', $true)
+            if ($polKey) {
+                foreach ($v in 'Wallpaper', 'WallpaperStyle') {
+                    if ($polKey.GetValue($v, $null) -ne $null) { $polKey.DeleteValue($v) }
+                }
+                $polKey.Close()
+            }
+            Write-Info "Wallpaper: policy-ключи не ставятся (перерисовка при ресайзе), только Default-профиль (7b)"
         }
 
         # Очистка AutoLogon — windows-imaging-tools прописывает AutoAdminLogon=1
