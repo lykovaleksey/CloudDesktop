@@ -162,6 +162,62 @@ try {
             # RSAT требует интернет/WSUS. Не критично — клиент сможет доустановить.
         }
     }
+
+    # =========================================================================
+    # 5. Прикладное ПО из CustomResources (Office 2019 + CODI MSI).
+    #    Каждый шаг НЕ фатален: WARN и продолжаем, чтобы не терять всю сборку.
+    #    ВАЖНО (Office): локальный источник ODT должен быть ОФЛАЙН-ПОЛНЫМ (с s*.cab),
+    #    иначе ODT в ВМ без интернета падает 30182 — см. README «Запекание своего ПО».
+    # =========================================================================
+    $resourcesDir    = Split-Path $PSScriptRoot -Parent          # ...\CustomScripts -> ...\ (resourcesDir)
+    $customResources = Join-Path $resourcesDir 'CustomResources'
+    Write-Host "[$(Get-Date -Format o)] CustomResources: $customResources (exists=$(Test-Path $customResources))"
+
+    # --- Office 2019 Standard (офлайн, локальный SourcePath) ---
+    try {
+        $officeSrc   = Join-Path $customResources 'office'
+        $officeSetup = Join-Path $officeSrc 'setup.exe'
+        if (Test-Path $officeSetup) {
+            Write-Host "[$(Get-Date -Format o)] Установка Office 2019 Standard (офлайн)..."
+            $cfg = Join-Path $env:TEMP 'office-configure-local.xml'
+            $xml = @"
+<Configuration>
+  <Add OfficeClientEdition="32" Version="16.0.10366.20016" Channel="PerpetualVL2019" AllowCdnFallback="False" SourcePath="$officeSrc">
+    <Product ID="Standard2019Volume">
+      <Language ID="ru-ru" />
+    </Product>
+  </Add>
+  <Display Level="None" AcceptEULA="TRUE" />
+  <Property Name="AUTOACTIVATE" Value="0" />
+</Configuration>
+"@
+            Set-Content -Path $cfg -Value $xml -Encoding UTF8
+            $p = Start-Process -FilePath $officeSetup -ArgumentList "/configure `"$cfg`"" -Wait -PassThru
+            Write-Host "[$(Get-Date -Format o)] Office setup exit: $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { Write-Host "[$(Get-Date -Format o)] WARN: Office installer вернул $($p.ExitCode)." }
+            # Исходники Office (~4 ГБ) в образе не нужны после установки — чистим.
+            Remove-Item -Path $officeSrc -Recurse -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Host "[$(Get-Date -Format o)] WARN: Office setup.exe не найден ($officeSetup) — пропускаю."
+        }
+    } catch {
+        Write-Host "[$(Get-Date -Format o)] WARN: установка Office упала: $($_.Exception.Message)"
+    }
+
+    # --- CODI GEM Viewpoints Images Exporter (MSI) ---
+    try {
+        $codiMsi = Join-Path $customResources 'CODIGEMViewpointsImagesExporter.msi'
+        if (Test-Path $codiMsi) {
+            Write-Host "[$(Get-Date -Format o)] Установка CODI MSI..."
+            $code = Install-Msi -msiPath $codiMsi -logName 'codi-install'
+            Write-Host "[$(Get-Date -Format o)] CODI msiexec exit: $code"
+            if ($code -ne 0 -and $code -ne 3010) { Write-Host "[$(Get-Date -Format o)] WARN: CODI MSI вернул $code." }
+        } else {
+            Write-Host "[$(Get-Date -Format o)] WARN: CODI MSI не найден ($codiMsi) — пропускаю."
+        }
+    } catch {
+        Write-Host "[$(Get-Date -Format o)] WARN: установка CODI упала: $($_.Exception.Message)"
+    }
 }
 catch {
     Write-Host "[$(Get-Date -Format o)] FAIL: $($_.Exception.Message)"

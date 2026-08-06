@@ -76,6 +76,8 @@ param(
 
     [string]$WindowsImagingToolsPath = "C:\windows-imaging-tools-master",
 
+    [string]$CustomResourcesPath = "",
+
     [switch]$SkipPreflight,
 
     [switch]$PreflightOnly
@@ -292,6 +294,34 @@ if (-not (Test-Path `$env:TEMP)) { New-Item -ItemType Directory -Path `$env:TEMP
         }
     }
 
+    # Patch WinImageBuilder.psm1 (Create-BCDBootConfig): фикс bcdboot c0000035.
+    # На этом классе хостов offline BIOS-bcdboot после неудачной 1-й попытки оставляет
+    # загруженным раздел реестра HKLM\BCD00000000; retry (bcdboot из хоста) падает при
+    # создании BCD-store с c0000035 (STATUS_OBJECT_NAME_COLLISION), и вся сборка умирает
+    # на Create-BCDBootConfig сразу после Apply-Image. Две правки:
+    #   1) выгрузить залипший хайв ПЕРЕД retry — retry больше не конфликтует;
+    #   2) если store всё же создан (${systemDrive}\boot\BCD есть) — продолжить, несмотря
+    #      на ненулевой код возврата (он тут часто ложный).
+    if (Test-Path $wibPsm1) {
+        $content = Get-Content -Raw -Path $wibPsm1
+        if ($content -notmatch 'VDI-PATCH-BCD') {
+            $n1 = 'Write-Log "Retrying with bcdboot.exe from host"'
+            $r1 = '& reg unload "HKLM\BCD00000000" 2>&1 | Out-Null; Write-Log "Retrying with bcdboot.exe from host"  # VDI-PATCH-BCD (unload stale hive -> no c0000035)'
+            $n2 = 'throw "BCDBoot failed with error: $bcdbootOutput"'
+            $r2 = 'if (Test-Path (Join-Path $systemDrive "boot\BCD")) { Write-Log "VDI-PATCH-BCD: BCD store exists despite bcdboot exit code - continuing." } else { throw "BCDBoot failed with error: $bcdbootOutput" }'
+            if ($content.Contains($n1) -and $content.Contains($n2)) {
+                Write-Step "Патч WinImageBuilder.psm1 (Create-BCDBootConfig — фикс bcdboot c0000035)"
+                $patched = $content.Replace($n1, $r1).Replace($n2, $r2)
+                [System.IO.File]::WriteAllText($wibPsm1, $patched, [System.Text.UTF8Encoding]::new($true))
+                Write-Info "WinImageBuilder.psm1 (bcdboot) пропатчен."
+            } else {
+                Write-Info "WARN: pattern для VDI-PATCH-BCD не найден (upstream изменился) — возможен bcdboot c0000035, см. Troubleshooting в README."
+            }
+        } else {
+            Write-Info "WinImageBuilder.psm1 уже содержит VDI-PATCH-BCD — пропускаем."
+        }
+    }
+
     # Patch Logon.ps1 (часть 2): не убивать сборку при сбое Cloudbase-Init MSI.
     # На Win11 24H2 build 26100 MSI валится в JScript CustomAction
     # GenerateCloudbaseInitConfFile с 0x800A0005 (upstream bug, не зависит от
@@ -474,6 +504,12 @@ if (-not (Test-Path `$env:TEMP)) { New-Item -ItemType Directory -Path `$env:TEMP
         @{ S='cloudbase_init'; K='cloudbase_init_use_local_system'; V='False' }
         @{ S='cloudbase_init'; K='beta_release'; V='True' }
     )
+    # Доп. ресурсы (инсталляторы ПО) — windows-imaging-tools копирует их в образ как
+    # CustomResources, откуда RunBeforeSysprep.ps1 ставит тихо (Office 2019, CODI MSI).
+    # Пусто -> секцию не добавляем.
+    if ($CustomResourcesPath -and (Test-Path $CustomResourcesPath)) {
+        $iniValues += @{ S='DEFAULT'; K='custom_resources_path'; V=$CustomResourcesPath }
+    }
     foreach ($v in $iniValues) {
         Set-IniFileValue -Path $cfgPath -Section $v.S -Key $v.K -Value $v.V | Out-Null
         $shown = if ($v.K -eq 'administrator_password') { '***' } else { $v.V }

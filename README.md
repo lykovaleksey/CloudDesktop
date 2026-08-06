@@ -164,7 +164,13 @@ openstack image set --accept <final_image_id>
 - ❌ **vGPU NVIDIA-драйверы** — аналогично через `software-service` для vGPU-флейвора.
 - ❌ **Активация Windows** — клиент приносит свой KMS / MAK / retail-ключ.
 - ❌ **AD-присоединение** — клиент делает сам через unattend.xml / GroupPolicy.
-- ❌ **Офисное ПО** — на профиль клиента.
+- ❌ **Офисное ПО** — по умолчанию на профиль клиента (но можно запечь через `custom_resources_path`, см. ниже).
+
+## Запекание своего ПО в образ (`custom_resources_path`)
+
+`build.ps1 -CustomResourcesPath <папка>` прокидывает папку в INI windows-imaging-tools как `custom_resources_path`; её содержимое копируется в собираемый образ в `C:\UnattendResources\CustomResources`, откуда `customize/RunBeforeSysprep.ps1` ставит ПО **тихо внутри сборочной ВМ до sysprep** (пример в хуке — Office 2019 через ODT офлайн + MSI).
+
+⚠️ **Сборочной ВМ нужен интернет** (Hyper-V Default Switch/NAT): без него не встанут PowerShell 7 / .NET 8 / RSAT (качаются из сети), и **Office ODT падает `30182`** (ODT тянет часть файлов, напр. `s*.cab`, из CDN Microsoft). Если интернета в ВМ нет — **докомплектуй локальный источник Office офлайн-полным** на машине с интернетом (`setup.exe /download` с `AllowCdnFallback="False"` и точной `Version`); повторный `/download` должен скачать 0 байт — значит источник самодостаточен.
 
 ## Структура
 
@@ -175,7 +181,7 @@ CloudDesktop/
 ├── publish-image.ps1                        ← wrapper inject + upload (публикация образа)
 ├── inject-cb-init.ps1                       ← offline-патч QCOW2 (CB-Init, RDP, сеть, обои)
 └── customize/
-    └── RunBeforeSysprep.ps1                 ← хук windows-imaging-tools (PS7/.NET8/RSAT)
+    └── RunBeforeSysprep.ps1                 ← хук windows-imaging-tools (PS7/.NET8/RSAT + опц. ПО из custom_resources_path)
 ```
 
 > Ранее в репо был `finalize/finalize.ps1` — двухэтапный путь финализации первой итерации (interim VM + ручной in-vm-setup.ps1 + sysprep). Удалён: `in-vm-setup.ps1` так и не попал в репозиторий, а образы этого пути не получали offline-фиксы `inject-cb-init.ps1`. Если понадобится референс OpenStack-оркестрации (Upload/Launch/Snapshot/Share) — файл остался в git-истории.
@@ -192,6 +198,27 @@ Cloudbase-Init MSI на Win11 24H2 валится в JScript CustomAction `Gener
   'C:\windows-imaging-tools-master\IMG\win11-pro-ru-<date>.vhdx' `
   'C:\windows-imaging-tools-master\IMG\win11-pro-ru-<date>.qcow2'
 ```
+
+### bcdboot падает с `c0000035` (Create-BCDBootConfig) сразу после Apply-Image
+
+`STATUS_OBJECT_NAME_COLLISION`: первая попытка bcdboot оставляет загруженным раздел реестра `HKLM\BCD00000000`, retry падает при создании BCD-store, и вся сборка умирает. **build.ps1 патчит это автоматически** (`VDI-PATCH-BCD`: выгрузка залипшего хайва перед retry + толерантность, если store всё же создан). Если авто-патч не применился (upstream поменялся) — вручную: `reg unload HKLM\BCD00000000`, затем повторить.
+
+### `install.wim STILL LOCKED` / ABORT после убитой (recovered) сборки
+
+Убитая сборка оставляет смонтированный WIM или хэндл dism на `install.wim`. Освободить:
+```powershell
+dism /Cleanup-Wim
+Get-WindowsImage -Mounted | ForEach-Object { Dismount-WindowsImage -Path $_.MountPath -Discard }
+```
+Не помогло — **перезагрузка** гарантированно снимает лок.
+
+### «Зависла» на `Waiting for Sysprep` — но чаще это просто ДОЛГО
+
+Онлайн-фаза (установка Windows + ПО + sysprep) на 4-ядерной / 4 ГБ ВМ идёт **1.5–3 ч** и **сама доходит до конца** — у windows-imaging-tools нет таймаута, оно ждёт выключения ВМ. **Не убивай преждевременно.** Признак «живая»: VHDX активно пишется (`(Get-Item <vhdx>).LastWriteTime` обновляется). Настоящий стопор — только если VHDX и по размеру, и по mtime стоит очень долго; тогда kill + ручная конвертация VHDX→qcow2 + `inject-cb-init.ps1` (как в блоке выше).
+
+### Office (ODT) падает `-2146994714` / `30182` в сборочной ВМ
+
+ODT тянет часть файлов (`s*.cab`) из CDN, а в ВМ нет интернета → C2R `30182`. Лечение — докомплектовать локальный источник офлайн-полным (см. «Запекание своего ПО в образ»).
 
 ### Mark mode заморозил build.ps1 (CPU = 0, runtime растёт, окно "Выбрать Администратор: Windows PowerShell")
 
